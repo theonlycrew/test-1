@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Parallel Hearts 2</title>
+<meta name="claude:search" content="Parallel Hearts 2, a 3D open town game with a title screen. Walk or run as Ayushman or Sanchita among blossom trees, switch between them and turn the follow camera. Works with keyboard or an on-screen joystick.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="menu"><h1 aria-label="Parallel Hearts 2">Parallel<br>Hearts<span class="two" aria-hidden="true">2</span></h1><div id="main"><button id="play">Launch Game</button><button id="opts">Settings</button><button id="test">Test missions</button></div><div id="testlist" hidden></div><div id="settings" hidden><button id="gq"></button><button id="sh"></button><button id="cf"></button><button id="bk">Back</button></div></div>
+<canvas id="map" width="130" height="130" aria-label="Minimap" style="position:fixed;z-index:2;left:10px;top:calc(10px + env(safe-area-inset-top,0px))"></canvas>
+<header style="left:145px;text-shadow:0 1px 4px #000"><h1>Parallel Hearts</h1><p>Move with WASD, arrows or the joystick. Drag to look, C or the heart to switch.</p><p id="msg">Playing as Ayushman</p></header>
+<div id="inv"></div>
+<div id="pad" aria-label="Movement joystick"><div id="nub"></div></div>
+<nav><button id="swap" aria-label="Switch to Sanchita" style="font-size:1.5rem">❤️</button><button id="hug" style="background:#d9487a">Hug</button><button id="sit" style="background:#3f8a5a">Sit</button><button id="take" hidden style="background:#b07a18">Collect</button><button id="act" hidden style="background:#1f7a8c">Drive</button><button id="both" hidden style="background:#d9487a">Ride together</button><button id="phoneBtn" aria-label="Phone" style="font-size:1.4rem">📱</button><button id="pause" aria-label="Menu">☰</button><button id="run" aria-pressed="false">Run</button><button id="jump">Jump</button><button id="wave">Wave</button></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
