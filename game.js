@@ -1,6 +1,7 @@
-addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='Game error: '+e.message+' (line '+e.lineno+')'});
+addEventListener('error',e=>{const m=document.getElementById('msg');if(m)m.textContent='Game error: '+e.message+' (line '+e.lineno+')';const l=document.getElementById('ltext');if(l)l.textContent='Game error: '+e.message});
+const MOB=/Android|iPhone|iPad|Mobi/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches;
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(42,1,.1,900);
-const r=new THREE.WebGLRenderer({antialias:true,alpha:true});
+const r=new THREE.WebGLRenderer({antialias:!MOB,alpha:true});
 r.setPixelRatio(Math.min(devicePixelRatio,1));r.shadowMap.enabled=true;document.body.appendChild(r.domElement);
 scene.add(new THREE.HemisphereLight(0xfff0e8,0x5a4a70,.8));
 const sun=new THREE.DirectionalLight(0xffc9a0,.7);sun.position.set(3,6,4);sun.castShadow=true;scene.add(sun);
@@ -339,6 +340,7 @@ function extras(t,dt,move,fast){
 function draw(k){
   if(!$('menu').hidden)return;
   phoneStep();
+  if(MOB){if(!mapEl.hidden)return;r.setRenderTarget(null);r.render(scene,cam);if(scene.fog.far>150){scene.fog.far=150;scene.fog.near=Math.min(scene.fog.near,55)}return}
   if(!blur){r.getDrawingBufferSize(bs);if(now.width!==bs.x||now.height!==bs.y)now.setSize(bs.x,bs.y);r.setRenderTarget(now);r.render(scene,cam);pm.uniforms.a.value=pm.uniforms.b.value=now.texture;pm.uniforms.k.value=0;pm.uniforms.gr.value=set.cine?1:0;pm.uniforms.rad.value=radial;pm.uniforms.g4.value=set.iv?1:0;r.setRenderTarget(null);r.render(post,flat);pm.uniforms.gr.value=0;pm.uniforms.rad.value=0;pm.uniforms.g4.value=0;return}
   r.getDrawingBufferSize(bs);[now,acc,old].forEach(x=>{if(x.width!==bs.x||x.height!==bs.y){x.setSize(bs.x,bs.y);k=0}});
   r.setRenderTarget(now);r.render(scene,cam);
@@ -1400,6 +1402,70 @@ function chocoStep(t,dt){if(cut)return;if(stage===35){stage=40;offer('The Chocol
     if(!drive&&[A,S].every(c=>Math.hypot(c.position.x+4,c.position.z+14)<6))chocoEnd()}}
 {const list=$('testlist'),b=document.createElement('button');b.textContent='Mission 8: The Chocolate';list.append(b);
   b.onclick=()=>{list.hidden=true;$('main').hidden=false;showMenu(false);jumpTo(3);sawKiss=false;MISSIONS[2].done=true;['Beach Sunset','Walk Me Home','Trouble on the Road','The Documents'].forEach(title=>MISSIONS.push({title,detail:'Done.',done:true}));stage=40;chocoIntro()}}
+// lightweight mode for phones
+if(MOB){
+  level=3;blur=false;sun.castShadow=false;r.shadowMap.enabled=false;envAt=Infinity;
+  grass.count=1600;crownF.geometry=new THREE.IcosahedronGeometry(1.15,0);crownF.material.vertexColors=false;crownF.material.needsUpdate=true;
+  scene.traverse(o=>{if(!o.isInstancedMesh||o===grass||o===crownF||o===trunkF)return;const t=o.geometry.type;if(t==='CircleGeometry')o.count=Math.floor(o.count*.45);else if(t==='DodecahedronGeometry'||(t==='BufferGeometry'&&o.material.side===THREE.DoubleSide))o.count=Math.floor(o.count*.25)});
+  peds.splice(14).forEach(w=>scene.remove(w.g));traffic.splice(8).forEach(c=>scene.remove(c.g));
+  [...spotL,...inner,lamp].forEach(l=>scene.remove(l));
+  const cheap=new Map(),lighten=m=>{if(!m||!m.isMeshStandardMaterial)return m;if(!cheap.has(m)){const n=new THREE.MeshLambertMaterial({color:m.color,map:m.map,transparent:m.transparent,opacity:m.opacity,side:m.side,vertexColors:m.vertexColors,emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity});cheap.set(m,n)}return cheap.get(m)};
+  const keep=new Set([A.userData.hm,S.userData.hm,floor]);
+  scene.traverse(o=>{if(o.isMesh&&!keep.has(o))o.material=lighten(o.material)});
+  [tint.A,tint.S].forEach(list=>list.forEach(o=>o.material=lighten(o.material)));
+  floor.material.normalMap=null;floor.material.needsUpdate=true;
+  cam.far=260;cam.updateProjectionMatrix();r.setPixelRatio(.8);size();
+  const fullMap=minimap;let frame_=0;minimap=function(){if(frame_++%4===0)fullMap()};
+  const baseSet=applySet;applySet=function(){baseSet();r.domElement.style.filter='none';sun.castShadow=false;grass.count=[900,1600,2600][set.q];r.setPixelRatio([.6,.8,1][set.q]);blur=false;size()};applySet();
+  $('play').addEventListener('click',()=>{try{const f=document.documentElement.requestFullscreen();f&&f.then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}});
+}
+// frustum culling, simple occlusion culling and distance streaming
+const VIEW=MOB?130:300,SMALL=MOB?65:140;
+let cullList=null,occ=null,bigFrustum=new THREE.Frustum();const projM=new THREE.Matrix4(),hiddenNow=[],sph=new THREE.Sphere();
+function buildCulling(){
+  // split map-wide instanced sets into 60 m cells so each cell can be unloaded
+  scene.children.filter(o=>o.isInstancedMesh&&o!==grass&&o!==petals&&o.count>80).forEach(im=>{const cells=new Map(),m=new THREE.Matrix4(),p=new THREE.Vector3();
+    for(let i=0;i<im.count;i++){im.getMatrixAt(i,m);p.setFromMatrixPosition(m);const key=Math.floor(p.x/60)+','+Math.floor(p.z/60);if(!cells.has(key))cells.set(key,[]);cells.get(key).push(i)}
+    cells.forEach((ids,key)=>{const part=new THREE.InstancedMesh(im.geometry,im.material,ids.length),c=new THREE.Color();ids.forEach((i,n)=>{im.getMatrixAt(i,m);part.setMatrixAt(n,m);if(im.instanceColor){c.fromArray(im.instanceColor.array,i*3);part.setColorAt(n,c)}});
+      const[x,z]=key.split(',').map(Number);part.castShadow=im.castShadow;part.receiveShadow=im.receiveShadow;part.frustumCulled=false;part.userData.cell=new THREE.Vector3(x*60+30,5,z*60+30);scene.add(part)});scene.remove(im)});
+  scene.updateMatrixWorld(true);const box_=new THREE.Box3(),c=new THREE.Vector3(),sz=new THREE.Vector3();cullList=[];
+  scene.children.forEach(o=>{if(o===sky||o===floor||o===grass||o===petals||o===beacon||o===arrow||o===football||o.isLight||o.isPoints||(o.isSprite&&o.scale.x>10))return;
+    if(o.userData.cell){cullList.push({o,fix:o.userData.cell,r:48});return}
+    if(o.isInstancedMesh)return;
+    if(o.isMesh){o.geometry.computeBoundingSphere();const s=o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);cullList.push({o,fix:s.center,r:s.radius});return}
+    if(o.isSprite){cullList.push({o,off:new THREE.Vector3(),r:o.scale.x});return}
+    box_.setFromObject(o);if(box_.isEmpty())return;box_.getCenter(c);box_.getSize(sz);cullList.push({o,off:c.clone().sub(o.position),r:Math.max(3,sz.length()/2),mover:true})});
+  occ=walls.filter(([a,b,c_,d])=>b-a>=6&&d-c_>=6)}
+function blocked(px,pz,x,z){const dx=x-px,dz=z-pz;return occ.some(([a,b,c,d])=>{let t0=.02,t1=.9;
+  for(const[p,v,lo,hi]of[[px,dx,a,b],[pz,dz,c,d]]){if(Math.abs(v)<1e-6){if(p<lo||p>hi)return false;continue}let u=(lo-p)/v,w=(hi-p)/v;if(u>w)[u,w]=[w,u];t0=Math.max(t0,u);t1=Math.min(t1,w);if(t0>t1)return false}return true})}
+const baseDraw=draw;draw=function(k){
+  if(loading)return;
+  if(!$('menu').hidden){baseDraw(k);return}
+  if(!cullList)buildCulling();
+  cam.updateMatrixWorld();bigFrustum.setFromProjectionMatrix(projM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+  const cx=cam.position.x,cz=cam.position.z,low=cam.position.y<5.5;
+  for(const e of cullList){const o=e.o;if(!o.visible||!o.parent)continue;const center=e.fix||sph.center.copy(o.position).add(e.off),d=Math.hypot(center.x-cx,center.z-cz);
+    let hide=d-e.r>(e.r<2?SMALL:VIEW);
+    if(!hide&&d>e.r+14){sph.radius=e.r;if(e.fix)sph.center.copy(e.fix);hide=!bigFrustum.intersectsSphere(sph)}
+    if(!hide&&low&&e.mover&&e.r<4&&d>15)hide=blocked(cx,cz,center.x,center.z);
+    if(hide){o.visible=false;hiddenNow.push(o)}}
+  baseDraw(k);
+  for(const o of hiddenNow)o.visible=true;hiddenNow.length=0};
+// loading screen: do the slow one-time work before play
+var loading=true;
+(function(){
+  const box=$('loading'),bar=$('lbar'),text=$('ltext');
+  const steps=[
+    ['Building the map…',()=>{if(!cullList)buildCulling()}],
+    ['Preparing textures…',()=>{const done=new Set();scene.traverse(o=>{const m=o.material;if(!m)return;[m.map,m.normalMap,m.bumpMap,m.emissiveMap].forEach(t=>{if(t&&!done.has(t)&&t.image&&t.image.width){done.add(t);r.initTexture(t)}})})}],
+    ['Compiling graphics…',()=>r.compile(scene,cam)],
+    ['Loading the world into memory…',()=>{const pos=cam.position.clone(),q=cam.quaternion.clone(),far=cam.far,fog=scene.fog;scene.fog.near=2000;scene.fog.far=3000;cam.far=2000;cam.updateProjectionMatrix();cam.position.set(0,650,1);cam.lookAt(0,0,0);r.setRenderTarget(null);r.render(scene,cam);cam.position.copy(pos);cam.quaternion.copy(q);cam.far=far;cam.updateProjectionMatrix();fog.near=90;fog.far=460}],
+    ['Planning roads…',()=>{findRoute(A.position,{x:100,z:100})}]];
+  let n=0;
+  function finish(){loading=false;bar.style.width='100%';text.textContent='Ready';setTimeout(()=>box.remove(),250)}
+  function next(){if(n>=steps.length){finish();return}const[label,run]=steps[n];text.textContent=label;bar.style.width=Math.round((n+.4)/steps.length*100)+'%';
+    setTimeout(()=>{try{run()}catch(e){console.warn(label,e)}n++;next()},60)}
+  next()})();
 r.setAnimationLoop(t=>{
   autoQuality(Math.min(.1,(t-prev)/1000));
   if(!prev)showInv();
